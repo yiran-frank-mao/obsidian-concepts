@@ -1,6 +1,40 @@
 # Concepts
 
-Concepts is an Obsidian plugin for building a wiki-like concept index from definitions, theorems, and other callout blocks. It is especially useful for mathematical notes.
+*Organize your notes by context. Connect your knowledge by concept.*
+
+Concepts is an Obsidian plugin that helps you build a connected knowledge base around individual concepts rather than entire notes. It allows you to turn any callout — a definition, idea, quotation, principle, or piece of information — into a named, searchable, and reusable concept. You can easily reference these concepts from anywhere in your vault using their names or aliases, without having to remember which notes they belong to. Even when you reorganize your notes and move concepts between files, their links are automatically updated. This allows you to organize your notes however you like while keeping your knowledge interconnected.
+
+## What can you use Concepts for?
+
+Concepts is designed for anyone who wants to build a connected knowledge base without creating a separate note for every piece of knowledge. For example,
+
+- **Language learning:** Register vocabulary, idioms, and grammatical rules as concepts. Reference them from reading notes, writing exercises, and example sentences using different word forms as aliases.
+- **Book notes:** Register interesting ideas, quotations, and arguments directly within your reading notes. Reference them when reading other books or developing your own ideas.
+- **Software development:** Register design patterns, programming principles, commands, and common solutions within your technical notes, and reference them from project documentation.
+- **Personal knowledge management:** Collect mental models, decision-making frameworks, and productivity techniques, and reference them in your daily notes or project plans.
+- **Academic research:** Register theories, methodologies, research findings, and hypotheses directly within literature notes, making it easier to connect ideas across different publications.
+- **Business and project management:** Register internal terminology, business rules, standard procedures, and design decisions, making them easily accessible across project notes and documentation.
+
+Suppose you are interested in psychology and have a note called "Cognitive Biases.md" containing several callouts:
+
+```
+> [!info] Confirmation Bias
+> The tendency to seek and interpret information
+> in ways that confirm existing beliefs.
+
+> [!info] Anchoring Effect
+> The tendency to rely too heavily on the first
+> piece of information encountered.
+
+> [!info] Sunk Cost Fallacy
+> The tendency to continue an endeavor because
+> of previously invested resources.
+```
+
+Without Concepts, you would either need to manually maintain block references or create three separate notes to conveniently link to these ideas individually.
+With Concepts, you can register all three callouts and directly reference them in other notes.
+If you later move Confirmation Bias to a new note, say, "Decision Making.md", Concepts automatically updates the corresponding links, provided you move its block ID along with the callout.
+
 
 ## Features
 
