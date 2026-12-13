@@ -23,8 +23,11 @@ export function findConceptMatch(
   const matches: ConceptMatch[] = [];
 
   for (const concept of concepts) {
-    for (const term of [concept.name, ...concept.aliases]) {
-      const pattern = compileAlias(term, caseSensitive);
+    const terms = [
+      compileAlias(concept.name, caseSensitive),
+      ...concept.aliases.map((alias) => compileAlias(alias, caseSensitive, concept.regexAliases))
+    ];
+    for (const pattern of terms) {
       if (!pattern) continue;
       for (const { start, end } of pattern.findSpans(line)) {
         if (cursorCh < start || cursorCh > end) continue;

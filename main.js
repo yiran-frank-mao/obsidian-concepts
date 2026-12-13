@@ -125,18 +125,69 @@ function escapeRegExp(value) {
 var import_obsidian = require("obsidian");
 
 // src/aliases.ts
-var REGEX_ALIAS = /^\/(.+)\/([A-Za-z]*)$/s;
+var LEGACY_REGEX_ALIAS = /^\/(.+)\/([A-Za-z]*)$/s;
 var cache = /* @__PURE__ */ new Map();
-function compileAlias(alias, caseSensitive) {
-  const key = `${caseSensitive ? "cs" : "ci"}:${alias}`;
-  if (!cache.has(key)) cache.set(key, buildAlias(alias, caseSensitive));
+function compileAlias(alias, caseSensitive, regex = false) {
+  const key = `${caseSensitive ? "cs" : "ci"}:${regex ? "re" : "lit"}:${alias}`;
+  if (!cache.has(key)) cache.set(key, buildAlias(alias, caseSensitive, regex));
   return cache.get(key);
 }
-function buildAlias(alias, caseSensitive) {
+function splitAliases(input, regex) {
+  if (!regex) return input.split(",").map((alias) => alias.trim()).filter(Boolean);
+  const aliases = [];
+  let current = "";
+  let depth = 0;
+  let inClass = false;
+  for (let index = 0; index < input.length; index++) {
+    const char = input[index];
+    if (char === "\\" && index + 1 < input.length) {
+      current += char + input[++index];
+      continue;
+    }
+    if (inClass) {
+      if (char === "]") inClass = false;
+    } else if (char === "[") {
+      inClass = true;
+    } else if (char === "(" || char === "{") {
+      depth++;
+    } else if ((char === ")" || char === "}") && depth > 0) {
+      depth--;
+    } else if (char === "," && depth === 0) {
+      aliases.push(current);
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+  aliases.push(current);
+  return aliases.map((alias) => alias.trim()).filter(Boolean);
+}
+function testRegexAliases(aliases, example, caseSensitive) {
+  return aliases.map((alias) => {
+    const error = regexError(alias, caseSensitive);
+    if (error !== void 0) return { alias, status: "invalid", error };
+    const pattern = compileAlias(alias, caseSensitive, true);
+    if (!pattern) return { alias, status: "invalid", error: "Empty pattern" };
+    if (pattern.matchesWhole(example)) return { alias, status: "match" };
+    const matched = pattern.findSpans(example).map(({ start, end }) => example.slice(start, end));
+    return matched.length > 0 ? { alias, status: "partial", matched } : { alias, status: "none" };
+  });
+}
+function regexError(source, caseSensitive) {
+  try {
+    new RegExp(source.trim(), caseSensitive ? "" : "i");
+    return void 0;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return message.replace(/^Invalid regular expression: \/.*\/[a-z]*: /s, "");
+  }
+}
+function buildAlias(alias, caseSensitive, regex) {
   const trimmed = alias.trim();
   if (!trimmed) return void 0;
-  const pattern = trimmed.match(REGEX_ALIAS);
-  return pattern ? regexAlias(trimmed, pattern[1], pattern[2], caseSensitive) : literalAlias(trimmed, caseSensitive);
+  if (regex) return regexAlias(trimmed, trimmed, "", caseSensitive);
+  const legacy = trimmed.match(LEGACY_REGEX_ALIAS);
+  return legacy ? regexAlias(trimmed, legacy[1], legacy[2], caseSensitive) : literalAlias(trimmed, caseSensitive);
 }
 function regexAlias(alias, source, flags, caseSensitive) {
   const requested = new Set(flags.split(""));
@@ -244,7 +295,7 @@ var ConceptStore = class {
       return concept.aliases.some(
         (alias) => {
           var _a, _b;
-          return (_b = (_a = compileAlias(alias, caseSensitive)) == null ? void 0 : _a.matchesWhole(term)) != null ? _b : false;
+          return (_b = (_a = compileAlias(alias, caseSensitive, concept.regexAliases)) == null ? void 0 : _a.matchesWhole(term)) != null ? _b : false;
         }
       );
     });
@@ -260,12 +311,13 @@ var ConceptStore = class {
     }
     this.concepts = next;
   }
-  async create(name, aliases, sourcePath, blockId, calloutType) {
+  async create(name, aliases, sourcePath, blockId, calloutType, regexAliases = false) {
     const existing = this.byBlockId(blockId);
     if (existing) {
       return (await this.updateConcept(blockId, {
         name,
         aliases,
+        regexAliases,
         sourcePath,
         calloutType
       })).concept;
@@ -277,6 +329,7 @@ var ConceptStore = class {
       id,
       name,
       aliases: uniqueAliases(aliases, name),
+      regexAliases,
       sourcePath,
       blockId,
       calloutType,
@@ -306,6 +359,7 @@ var ConceptStore = class {
     await this.app.fileManager.processFrontMatter(file, (frontmatter) => {
       frontmatter.name = concept.name;
       frontmatter.aliases = concept.aliases;
+      frontmatter.regex_aliases = concept.regexAliases;
       frontmatter.source_path = concept.sourcePath;
       frontmatter.block_id = concept.blockId;
       frontmatter.callout_type = concept.calloutType;
@@ -447,6 +501,7 @@ var ConceptStore = class {
       concept_id: concept.id,
       name: concept.name,
       aliases: concept.aliases,
+      regex_aliases: concept.regexAliases,
       target: this.targetLink(concept),
       source_path: concept.sourcePath,
       block_id: concept.blockId,
@@ -480,6 +535,7 @@ ${this.targetLink(concept)}
       id: frontmatter.concept_id,
       name: frontmatter.name,
       aliases: toAliases(frontmatter.aliases),
+      regexAliases: frontmatter.regex_aliases === true,
       sourcePath: frontmatter.source_path,
       blockId: frontmatter.block_id,
       calloutType: (_a = frontmatter.callout_type) != null ? _a : "note",
@@ -516,8 +572,11 @@ function uniqueAliases(aliases, name) {
 function findConceptMatch(line, cursorCh, concepts, caseSensitive) {
   const matches = [];
   for (const concept of concepts) {
-    for (const term of [concept.name, ...concept.aliases]) {
-      const pattern = compileAlias(term, caseSensitive);
+    const terms = [
+      compileAlias(concept.name, caseSensitive),
+      ...concept.aliases.map((alias) => compileAlias(alias, caseSensitive, concept.regexAliases))
+    ];
+    for (const pattern of terms) {
       if (!pattern) continue;
       for (const { start, end } of pattern.findSpans(line)) {
         if (cursorCh < start || cursorCh > end) continue;
@@ -562,16 +621,24 @@ function resolveMenuTop({
 
 // src/modals.ts
 var import_obsidian2 = require("obsidian");
+var LITERAL_ALIASES_DESC = "Comma-separated alternative names, such as \u201CTopology, Topological spaces\u201D.";
+var REGEX_ALIASES_DESC = "Comma-separated JavaScript regular expressions without surrounding slashes, such as \u201Cproducts?, (co)?limits?\u201D. Write \\, for a literal comma.";
 var ConceptFormModal = class extends import_obsidian2.Modal {
   constructor(app, initialName, onSubmit, options = {}) {
-    var _a, _b;
+    var _a, _b, _c;
     super(app);
     __publicField(this, "onSubmit", onSubmit);
     __publicField(this, "options", options);
     __publicField(this, "name");
     __publicField(this, "aliases");
+    __publicField(this, "regex");
+    __publicField(this, "example", "");
+    __publicField(this, "aliasesSetting");
+    __publicField(this, "testSetting");
+    __publicField(this, "resultsEl");
     this.name = initialName;
     this.aliases = (_b = (_a = options.aliases) == null ? void 0 : _a.join(", ")) != null ? _b : "";
+    this.regex = (_c = options.regexAliases) != null ? _c : false;
   }
   onOpen() {
     const updating = this.options.mode === "update";
@@ -580,26 +647,102 @@ var ConceptFormModal = class extends import_obsidian2.Modal {
       text.setValue(this.name).onChange((value) => this.name = value);
       window.setTimeout(() => text.inputEl.select(), 0);
     });
-    new import_obsidian2.Setting(this.contentEl).setName("Aliases").setDesc("Comma-separated alternative names, such as \u201CTopology, Topological spaces\u201D.").addText((text) => {
-      text.setPlaceholder("Alias one, Alias two").setValue(this.aliases).onChange((value) => this.aliases = value);
+    this.aliasesSetting = new import_obsidian2.Setting(this.contentEl).setName("Aliases").addText((text) => {
+      text.setPlaceholder("Alias one, Alias two").setValue(this.aliases).onChange((value) => {
+        this.aliases = value;
+        this.renderTestResults();
+      });
     });
+    new import_obsidian2.Setting(this.contentEl).setName("Use regular expressions").setDesc("Treat each alias as a regular expression, so one alias can cover plurals and phrasings.").addToggle(
+      (toggle) => toggle.setValue(this.regex).onChange((value) => {
+        this.regex = value;
+        this.refreshRegexControls();
+      })
+    );
+    this.testSetting = new import_obsidian2.Setting(this.contentEl).setName("Test").setDesc("Type an example to check it against each alias pattern.").addText((text) => {
+      text.setPlaceholder("Example text").setValue(this.example).onChange((value) => {
+        this.example = value;
+        this.renderTestResults();
+      });
+    });
+    this.resultsEl = this.contentEl.appendChild(document.createElement("div"));
+    this.resultsEl.className = "concepts-regex-results";
     new import_obsidian2.Setting(this.contentEl).addButton(
       (button) => button.setButtonText(updating ? "Update concept" : "Add concept").setCta().onClick(() => void this.submit())
     );
+    this.refreshRegexControls();
   }
   onClose() {
     this.contentEl.empty();
   }
+  refreshRegexControls() {
+    var _a;
+    (_a = this.aliasesSetting) == null ? void 0 : _a.setDesc(this.regex ? REGEX_ALIASES_DESC : LITERAL_ALIASES_DESC);
+    const display = this.regex ? "" : "none";
+    if (this.testSetting) this.testSetting.settingEl.style.display = display;
+    if (this.resultsEl) this.resultsEl.style.display = display;
+    this.renderTestResults();
+  }
+  outcomes() {
+    var _a;
+    return testRegexAliases(
+      splitAliases(this.aliases, true),
+      this.example,
+      (_a = this.options.caseSensitive) != null ? _a : false
+    );
+  }
+  renderTestResults() {
+    const container = this.resultsEl;
+    if (!container || !this.regex) return;
+    container.replaceChildren();
+    const outcomes = this.outcomes();
+    if (outcomes.length === 0) {
+      appendText(container, "div", "concepts-regex-hint", "Add an alias pattern to test it.");
+      return;
+    }
+    for (const outcome of outcomes) {
+      if (!this.example && outcome.status !== "invalid") continue;
+      const row = appendText(container, "div", `concepts-regex-result is-${outcome.status}`, "");
+      appendText(row, "code", "", outcome.alias);
+      appendText(row, "span", "concepts-regex-status", describeOutcome(outcome));
+    }
+    if (!this.example) {
+      appendText(container, "div", "concepts-regex-hint", "Type an example to test your patterns.");
+    }
+  }
   async submit() {
     const name = this.name.trim();
     if (!name) return;
+    if (this.regex && this.outcomes().some((outcome) => outcome.status === "invalid")) {
+      new import_obsidian2.Notice("Fix the invalid regular expression before saving this concept.");
+      return;
+    }
     this.close();
     await this.onSubmit({
       name,
-      aliases: this.aliases.split(",").map((alias) => alias.trim()).filter(Boolean)
+      aliases: splitAliases(this.aliases, this.regex),
+      regexAliases: this.regex
     });
   }
 };
+function describeOutcome(outcome) {
+  switch (outcome.status) {
+    case "match":
+      return "Matches the whole example";
+    case "partial":
+      return `Matches part of the example: ${outcome.matched.map((text) => `\u201C${text}\u201D`).join(", ")}`;
+    case "none":
+      return "No match";
+    case "invalid":
+      return `Invalid pattern: ${outcome.error}`;
+  }
+}
+function appendText(parent, tag, cls, text) {
+  const el = parent.appendChild(document.createElement(tag));
+  if (cls) el.className = cls;
+  if (text) el.textContent = text;
+  return el;
+}
 var ConceptChooserModal = class extends import_obsidian2.SuggestModal {
   constructor(app, concepts, onChoose, title = "Search concepts") {
     super(app);
@@ -874,7 +1017,7 @@ var ConceptsPlugin = class extends import_obsidian4.Plugin {
     var _a;
     if (!file) return;
     const existing = initialLocation.blockId ? this.store.byBlockId(initialLocation.blockId) : void 0;
-    new ConceptFormModal(this.app, (_a = existing == null ? void 0 : existing.name) != null ? _a : initialLocation.title, async ({ name, aliases }) => {
+    new ConceptFormModal(this.app, (_a = existing == null ? void 0 : existing.name) != null ? _a : initialLocation.title, async ({ name, aliases, regexAliases }) => {
       var _a2;
       const source = await this.app.vault.read(file);
       const callouts = parseCallouts(source);
@@ -887,6 +1030,7 @@ var ConceptsPlugin = class extends import_obsidian4.Plugin {
         const result = await this.store.updateConcept(existing.blockId, {
           name,
           aliases,
+          regexAliases,
           sourcePath: file.path,
           calloutType: location.type
         });
@@ -903,10 +1047,12 @@ var ConceptsPlugin = class extends import_obsidian4.Plugin {
       if (!location.blockId) {
         await this.app.vault.modify(file, insertBlockId(source, location, blockId));
       }
-      await this.store.create(name, aliases, file.path, blockId, location.type);
+      await this.store.create(name, aliases, file.path, blockId, location.type, regexAliases);
       new import_obsidian4.Notice(`Added concept \u201C${name}\u201D.`);
     }, {
       aliases: existing == null ? void 0 : existing.aliases,
+      regexAliases: existing == null ? void 0 : existing.regexAliases,
+      caseSensitive: this.settings.caseSensitive,
       mode: existing ? "update" : "add"
     }).open();
   }

@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { findConceptMatch, insideWikiLink } from "../src/matching";
 import type { Concept } from "../src/types";
 
-function concept(name: string, aliases: string[] = []): Concept {
+function concept(name: string, aliases: string[] = [], regexAliases = false): Concept {
   return {
     id: name,
     name,
     aliases,
+    regexAliases,
     sourcePath: `Notes/${name}.md`,
     blockId: `concept-${name.replace(/\s+/g, "-")}`,
     calloutType: "definition",
@@ -86,6 +87,24 @@ describe("findConceptMatch", () => {
     const upper = concept("Product", ["Product"]);
     expect(findConceptMatch("the product rule", 6, [upper], true)).toBeUndefined();
     expect(findConceptMatch("the Product rule", 6, [upper], true)?.text).toBe("Product");
+  });
+
+  it("matches bare patterns for a concept that uses regular expressions", () => {
+    const plural = concept("Cartesian product", ["products?"], true);
+    const match = findConceptMatch("Two products here", 8, [plural], false);
+    expect(match?.text).toBe("products");
+    expect(match?.concepts).toEqual([plural]);
+  });
+
+  it("matches the concept name literally even when its aliases are patterns", () => {
+    const dotted = concept("a.b", ["x+"], true);
+    expect(findConceptMatch("acb", 1, [dotted], false)).toBeUndefined();
+    expect(findConceptMatch("see a.b here", 5, [dotted], false)?.text).toBe("a.b");
+  });
+
+  it("matches regex metacharacters literally when regular expressions are off", () => {
+    const literal = concept("C++", ["c+"]);
+    expect(findConceptMatch("ccc", 1, [literal], false)).toBeUndefined();
   });
 
   it("skips an alias whose regex cannot compile", () => {

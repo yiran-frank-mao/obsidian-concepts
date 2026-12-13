@@ -245,7 +245,7 @@ export default class ConceptsPlugin extends Plugin {
     const existing = initialLocation.blockId
       ? this.store.byBlockId(initialLocation.blockId)
       : undefined;
-    new ConceptFormModal(this.app, existing?.name ?? initialLocation.title, async ({ name, aliases }) => {
+    new ConceptFormModal(this.app, existing?.name ?? initialLocation.title, async ({ name, aliases, regexAliases }) => {
       const source = await this.app.vault.read(file);
       const callouts = parseCallouts(source);
       const location = resolveSubmittedCallout(callouts, initialLocation, existing?.blockId);
@@ -258,6 +258,7 @@ export default class ConceptsPlugin extends Plugin {
         const result = await this.store.updateConcept(existing.blockId, {
           name,
           aliases,
+          regexAliases,
           sourcePath: file.path,
           calloutType: location.type
         });
@@ -277,10 +278,12 @@ export default class ConceptsPlugin extends Plugin {
       if (!location.blockId) {
         await this.app.vault.modify(file, insertBlockId(source, location, blockId));
       }
-      await this.store.create(name, aliases, file.path, blockId, location.type);
+      await this.store.create(name, aliases, file.path, blockId, location.type, regexAliases);
       new Notice(`Added concept “${name}”.`);
     }, {
       aliases: existing?.aliases,
+      regexAliases: existing?.regexAliases,
+      caseSensitive: this.settings.caseSensitive,
       mode: existing ? "update" : "add"
     }).open();
   }

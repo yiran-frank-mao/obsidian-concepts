@@ -44,7 +44,7 @@ If you later move Confirmation Bias to a new note, say, "Decision Making.md", Co
 - Link a selected name or alias with the **Concepts: Link concept at cursor or selection** command (`Ctrl/Cmd+Shift+K` by default).
 - Choose between concepts that share a term from a popup next to the line you are typing on.
 - Insert any concept link on demand with **Concepts: Choose concept to link from popup** (`Ctrl/Cmd+Shift+L` by default). This opens a searchable list of concepts.
-- Write aliases as regular expressions to cover plurals and phrasings.
+- Switch a concept's aliases to regular expressions to cover plurals and phrasings, and test them against an example as you type.
 - Use **Link concept** from the editor context menu.
 - Automatically update the concept record when a callout and its block ID move to another note.
 - Rewrite every `[[…#^concept-…]]` link across the vault so it follows the callout to its new note.
@@ -99,18 +99,24 @@ Terms such as *product* belong to several concepts at once: the product of topol
 
 ## Regular expression aliases
 
-An alias wrapped in slashes is treated as a regular expression, using the same JavaScript syntax as the **JavaScript** flavour on [regex101](https://regex101.com/). Anything else is matched literally.
+Turn on **Use regular expressions** in the **Add concept** or **Update concept** form to treat that concept's aliases as regular expressions, using the same JavaScript syntax as the **JavaScript** flavour on [regex101](https://regex101.com/). Write each pattern as is, without surrounding slashes. With the switch off, aliases are matched literally. The concept name is always matched literally.
 
-| Alias | Matches |
-| --- | --- |
-| `product` | the exact word `product` |
-| `/products?/` | `product` and `products` |
-| `/product\s+topology/` | `product topology` across any spacing |
-| `/(co)?limit/` | `limit` and `colimit` |
+| Alias | Regular expressions | Matches |
+| --- | --- | --- |
+| `product` | Off | the exact word `product` |
+| `products?` | On | `product` and `products` |
+| `product\s+topology` | On | `product topology` across any spacing |
+| `(co)?limit` | On | `limit` and `colimit` |
 
-Flags go after the closing slash, so `/Product/i` ignores case. When **Case-sensitive linking** is off, the ignore-case flag is added for you.
+Aliases are still separated by commas. A comma inside brackets, braces or parentheses belongs to its pattern, so `colou?rs{1,2}` stays whole; write `\,` for any other literal comma.
+
+When the switch is on, a **Test** box appears. Type an example and the form shows, for each pattern, whether it matches the whole example, matches part of it, does not match, or cannot compile. A concept with an invalid pattern cannot be saved until the pattern is fixed.
+
+Matching follows **Case-sensitive linking**: when it is off, patterns ignore case.
 
 Literal aliases only match between word boundaries, so `product` never matches inside `counterproductive`. A regular expression is assumed to express its own boundaries, which lets a pattern match a fragment on purpose; add `\b` when you do not want that. An alias whose pattern cannot compile is ignored, so a typo in one alias never stops the rest from linking.
+
+Concept records written by earlier versions may contain aliases wrapped in slashes, such as `/products?/i`. Those keep working as regular expressions while the switch is off.
 
 ## Install with BRAT
 
@@ -149,6 +155,7 @@ Concept records are plain Markdown files, so the database remains usable without
 | --- | --- |
 | `name` | Canonical concept name |
 | `aliases` | Alternative names recognized by the linker |
+| `regex_aliases` | Whether `aliases` are regular expressions |
 | `target` | Wikilink to the source callout |
 | `source_path` | Current source note |
 | `block_id` | Stable block identifier |

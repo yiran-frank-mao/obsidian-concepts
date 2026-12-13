@@ -27,6 +27,7 @@ jobs:
           test "$GITHUB_REF_NAME" = "$VERSION" || test "$GITHUB_REF_NAME" = "v$VERSION"
       - uses: softprops/action-gh-release@v2
         with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             main.js
             manifest.json

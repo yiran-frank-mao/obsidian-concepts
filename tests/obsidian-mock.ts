@@ -25,17 +25,122 @@ export class PluginSettingTab {
   constructor(_app?: unknown, _plugin?: unknown) {}
 }
 
+type Listener<T> = (value: T) => unknown;
+
+export class TextComponent {
+  inputEl = document.createElement("input");
+  private listener: Listener<string> | undefined;
+
+  constructor(parent: HTMLElement) {
+    parent.appendChild(this.inputEl);
+    this.inputEl.addEventListener("input", () => this.listener?.(this.inputEl.value));
+  }
+  getValue(): string { return this.inputEl.value; }
+  setValue(value: string): this {
+    this.inputEl.value = value;
+    return this;
+  }
+  setPlaceholder(placeholder: string): this {
+    this.inputEl.placeholder = placeholder;
+    return this;
+  }
+  onChange(listener: Listener<string>): this {
+    this.listener = listener;
+    return this;
+  }
+}
+
+export class ToggleComponent {
+  toggleEl = document.createElement("input");
+  private listener: Listener<boolean> | undefined;
+
+  constructor(parent: HTMLElement) {
+    this.toggleEl.type = "checkbox";
+    parent.appendChild(this.toggleEl);
+    this.toggleEl.addEventListener("change", () => this.listener?.(this.toggleEl.checked));
+  }
+  getValue(): boolean { return this.toggleEl.checked; }
+  setValue(value: boolean): this {
+    this.toggleEl.checked = value;
+    return this;
+  }
+  onChange(listener: Listener<boolean>): this {
+    this.listener = listener;
+    return this;
+  }
+}
+
+export class ButtonComponent {
+  buttonEl = document.createElement("button");
+
+  constructor(parent: HTMLElement) {
+    parent.appendChild(this.buttonEl);
+  }
+  setButtonText(text: string): this {
+    this.buttonEl.textContent = text;
+    return this;
+  }
+  setCta(): this { return this; }
+  onClick(listener: () => unknown): this {
+    this.buttonEl.addEventListener("click", () => listener());
+    return this;
+  }
+}
+
+/**
+ * Builds real elements when given a DOM container, as modals are, so form
+ * behaviour can be driven through inputs. Other containers stay inert.
+ */
 export class Setting {
-  constructor(_containerEl?: unknown) {}
-  setName(): this { return this; }
-  setDesc(): this { return this; }
-  addText(): this { return this; }
-  addToggle(): this { return this; }
+  settingEl: HTMLElement;
+  nameEl: HTMLElement;
+  descEl: HTMLElement;
+  private readonly live: boolean;
+
+  constructor(containerEl?: unknown) {
+    this.live = typeof HTMLElement !== "undefined" && containerEl instanceof HTMLElement;
+    const make = () => (this.live ? document.createElement("div") : ({ style: {} } as HTMLElement));
+    this.settingEl = make();
+    this.nameEl = make();
+    this.descEl = make();
+    if (this.live) {
+      this.settingEl.className = "setting-item";
+      this.settingEl.append(this.nameEl, this.descEl);
+      (containerEl as HTMLElement).appendChild(this.settingEl);
+    }
+  }
+  setName(name?: string): this {
+    if (this.live) this.nameEl.textContent = name ?? "";
+    return this;
+  }
+  setDesc(desc?: string): this {
+    if (this.live) this.descEl.textContent = desc ?? "";
+    return this;
+  }
+  addText(cb?: (component: TextComponent) => unknown): this {
+    if (this.live) cb?.(new TextComponent(this.settingEl));
+    return this;
+  }
+  addToggle(cb?: (component: ToggleComponent) => unknown): this {
+    if (this.live) cb?.(new ToggleComponent(this.settingEl));
+    return this;
+  }
+  addButton(cb?: (component: ButtonComponent) => unknown): this {
+    if (this.live) cb?.(new ButtonComponent(this.settingEl));
+    return this;
+  }
   addDropdown(): this { return this; }
 }
 
+function createContentEl(): HTMLElement & { empty(): void } {
+  if (typeof document === "undefined") return { empty(): void {} } as HTMLElement & { empty(): void };
+  const el = document.createElement("div") as HTMLElement & { empty(): void };
+  el.empty = () => el.replaceChildren();
+  return el;
+}
+
 export class Modal {
-  contentEl = { empty(): void {} };
+  contentEl = createContentEl();
   opened = false;
   constructor(_app?: unknown) {}
   setTitle(_title: string): this { return this; }

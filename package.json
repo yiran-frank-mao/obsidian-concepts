@@ -1,6 +1,6 @@
 {
   "name": "obsidian-concepts",
-  "version": "0.4.1",
+  "version": "0.5.0-alpha",
   "description": "Manage and link concepts stored in Obsidian callouts",
   "main": "main.js",
   "scripts": {

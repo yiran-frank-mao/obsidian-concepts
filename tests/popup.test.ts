@@ -26,6 +26,7 @@ function concept(name: string, aliases: string[], note: string, blockId: string)
     id: blockId,
     name,
     aliases,
+    regexAliases: false,
     sourcePath: `${note}.md`,
     blockId,
     calloutType: "definition",
