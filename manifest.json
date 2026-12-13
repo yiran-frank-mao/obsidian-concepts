@@ -1,7 +1,7 @@
 {
   "id": "concepts",
   "name": "Concepts",
-  "version": "0.5.0-alpha",
+  "version": "0.5.0",
   "minAppVersion": "1.9.0",
   "description": "Organize, track, and link concepts stored in callout blocks.",
   "author": "Yiran Mao",
