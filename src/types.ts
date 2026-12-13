@@ -7,6 +7,8 @@ export interface Concept {
   id: string;
   name: string;
   aliases: string[];
+  /** Aliases are regular expression sources rather than literal terms. */
+  regexAliases: boolean;
   sourcePath: string;
   blockId: string;
   calloutType: string;

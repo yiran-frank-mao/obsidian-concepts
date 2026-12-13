@@ -55,3 +55,38 @@
   display: block;
   font-size: var(--font-ui-smaller);
 }
+
+.concepts-regex-results {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--font-ui-small);
+  gap: 4px;
+  padding: 0 0 0.75em;
+}
+
+.concepts-regex-result {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.concepts-regex-result.is-match .concepts-regex-status {
+  color: var(--text-success);
+}
+
+.concepts-regex-result.is-partial .concepts-regex-status {
+  color: var(--text-warning);
+}
+
+.concepts-regex-result.is-none .concepts-regex-status {
+  color: var(--text-muted);
+}
+
+.concepts-regex-result.is-invalid .concepts-regex-status {
+  color: var(--text-error);
+}
+
+.concepts-regex-hint {
+  color: var(--text-muted);
+}

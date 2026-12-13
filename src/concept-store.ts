@@ -29,6 +29,7 @@ type ConceptFrontmatter = {
   concept_id?: string;
   name?: string;
   aliases?: unknown;
+  regex_aliases?: boolean;
   source_path?: string;
   block_id?: string;
   callout_type?: string;
@@ -68,7 +69,7 @@ export class ConceptStore {
       const name = caseSensitive ? concept.name : concept.name.toLocaleLowerCase();
       if (name === sought) return true;
       return concept.aliases.some((alias) =>
-        compileAlias(alias, caseSensitive)?.matchesWhole(term) ?? false
+        compileAlias(alias, caseSensitive, concept.regexAliases)?.matchesWhole(term) ?? false
       );
     });
   }
@@ -90,13 +91,15 @@ export class ConceptStore {
     aliases: string[],
     sourcePath: string,
     blockId: string,
-    calloutType: string
+    calloutType: string,
+    regexAliases = false
   ): Promise<Concept> {
     const existing = this.byBlockId(blockId);
     if (existing) {
       return (await this.updateConcept(blockId, {
         name,
         aliases,
+        regexAliases,
         sourcePath,
         calloutType
       })).concept;
@@ -109,6 +112,7 @@ export class ConceptStore {
       id,
       name,
       aliases: uniqueAliases(aliases, name),
+      regexAliases,
       sourcePath,
       blockId,
       calloutType,
@@ -124,6 +128,7 @@ export class ConceptStore {
   async updateConcept(
     blockId: string,
     updates: Pick<Concept, "name" | "aliases" | "sourcePath" | "calloutType">
+      & Partial<Pick<Concept, "regexAliases">>
   ): Promise<ConceptUpdate> {
     const concept = this.byBlockId(blockId);
     if (!concept) {
@@ -140,7 +145,7 @@ export class ConceptStore {
 
   async updateMetadata(
     concept: Concept,
-    updates: Partial<Pick<Concept, "name" | "aliases" | "sourcePath" | "calloutType">>
+    updates: Partial<Pick<Concept, "name" | "aliases" | "regexAliases" | "sourcePath" | "calloutType">>
   ): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(concept.recordPath);
     if (!(file instanceof TFile)) return;
@@ -150,6 +155,7 @@ export class ConceptStore {
     await this.app.fileManager.processFrontMatter(file, (frontmatter) => {
       frontmatter.name = concept.name;
       frontmatter.aliases = concept.aliases;
+      frontmatter.regex_aliases = concept.regexAliases;
       frontmatter.source_path = concept.sourcePath;
       frontmatter.block_id = concept.blockId;
       frontmatter.callout_type = concept.calloutType;
@@ -309,6 +315,7 @@ export class ConceptStore {
       concept_id: concept.id,
       name: concept.name,
       aliases: concept.aliases,
+      regex_aliases: concept.regexAliases,
       target: this.targetLink(concept),
       source_path: concept.sourcePath,
       block_id: concept.blockId,
@@ -345,6 +352,7 @@ export class ConceptStore {
       id: frontmatter.concept_id,
       name: frontmatter.name,
       aliases: toAliases(frontmatter.aliases),
+      regexAliases: frontmatter.regex_aliases === true,
       sourcePath: frontmatter.source_path,
       blockId: frontmatter.block_id,
       calloutType: frontmatter.callout_type ?? "note",

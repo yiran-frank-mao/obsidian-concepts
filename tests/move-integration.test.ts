@@ -212,6 +212,76 @@ describe("ConceptStore link updates when a callout moves", () => {
     expect(store.findByTerm("coproduct", false)).toEqual([]);
   });
 
+  it("stores and reloads whether a concept's aliases are regular expressions", async () => {
+    await store.create(
+      "Cartesian product",
+      ["products?", "set\\s+products?"],
+      "Sets/Product.md",
+      "concept-sets",
+      "definition",
+      true
+    );
+    const record = vault.files.get("Concepts/Database/Cartesian product.md") ?? "";
+    expect(record).toContain("regex_aliases: true");
+    expect(vault.files.get("Concepts/Database/Banach space.md")).toContain("regex_aliases: false");
+
+    await store.reload();
+    expect(store.byBlockId("concept-sets")?.regexAliases).toBe(true);
+    expect(store.byBlockId(BLOCK)?.regexAliases).toBe(false);
+    expect(store.findByTerm("set   products", false).map((concept) => concept.name)).toEqual([
+      "Cartesian product"
+    ]);
+  });
+
+  it("reads a record written before the switch existed as literal aliases", async () => {
+    vault.files.set(
+      "Concepts/Database/Old.md",
+      [
+        "---",
+        "concept_record: true",
+        'concept_id: "old"',
+        'name: "Old"',
+        "aliases:",
+        '  - "/olds?/"',
+        '  - "c.d"',
+        'source_path: "Notes/Old.md"',
+        'block_id: "concept-old"',
+        "---",
+        ""
+      ].join("\n")
+    );
+    await store.reload();
+    expect(store.byBlockId("concept-old")?.regexAliases).toBe(false);
+    expect(store.findByTerm("olds", false).map((concept) => concept.name)).toEqual(["Old"]);
+    expect(store.findByTerm("cxd", false)).toEqual([]);
+  });
+
+  it("switches regular expressions on and off and keeps the choice when the callout moves", async () => {
+    await store.updateConcept(BLOCK, {
+      name: "Banach space",
+      aliases: ["Banach spaces?"],
+      regexAliases: true,
+      sourcePath: "Analysis/Original.md",
+      calloutType: "definition"
+    });
+    expect(store.findByTerm("banach space", false)).toHaveLength(1);
+    expect(vault.files.get("Concepts/Database/Banach space.md")).toContain("regex_aliases: true");
+
+    await store.updateSourcePath(BLOCK, "Analysis/Moved.md");
+    expect(store.byBlockId(BLOCK)?.regexAliases).toBe(true);
+    expect(vault.files.get("Concepts/Database/Banach space.md")).toContain("regex_aliases: true");
+
+    await store.updateConcept(BLOCK, {
+      name: "Banach space",
+      aliases: ["Banach spaces?"],
+      regexAliases: false,
+      sourcePath: "Analysis/Moved.md",
+      calloutType: "definition"
+    });
+    expect(store.findByTerm("banach spaces", false)).toEqual([]);
+    expect(store.findByTerm("banach spaces?", false)).toHaveLength(1);
+  });
+
   it("keeps create idempotent while moving an already registered block", async () => {
     const concept = await store.create(
       "Banach space",

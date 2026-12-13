@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { compileAlias, isRegexAlias } from "../src/aliases";
+import { compileAlias, isRegexAlias, splitAliases, testRegexAliases } from "../src/aliases";
 
-const compile = (alias: string, caseSensitive = false) => {
-  const pattern = compileAlias(alias, caseSensitive);
+const compile = (alias: string, caseSensitive = false, regex = false) => {
+  const pattern = compileAlias(alias, caseSensitive, regex);
   if (!pattern) throw new Error(`Alias "${alias}" failed to compile.`);
   return pattern;
 };
@@ -40,7 +40,85 @@ describe("literal aliases", () => {
   });
 });
 
-describe("regex aliases", () => {
+describe("regex mode", () => {
+  it("compiles a bare pattern without surrounding slashes", () => {
+    const pattern = compile("products?", false, true);
+    expect(pattern.isRegex).toBe(true);
+    expect(pattern.matchesWhole("product")).toBe(true);
+    expect(pattern.matchesWhole("products")).toBe(true);
+    expect(pattern.findSpans("the product and products")).toEqual([
+      { start: 4, end: 11 },
+      { start: 16, end: 24 }
+    ]);
+  });
+
+  it("reads slashes as part of the pattern", () => {
+    const pattern = compile("/products?/", false, true);
+    expect(pattern.matchesWhole("products")).toBe(false);
+    expect(pattern.matchesWhole("/products/")).toBe(true);
+  });
+
+  it("follows the case-sensitive linking setting", () => {
+    expect(compile("Product", false, true).matchesWhole("product")).toBe(true);
+    expect(compile("Product", true, true).matchesWhole("product")).toBe(false);
+  });
+
+  it("ignores an unparsable pattern", () => {
+    expect(compileAlias("product(", false, true)).toBeUndefined();
+  });
+
+  it("keeps literal and regex compilations of the same text apart", () => {
+    expect(compile("a.c").matchesWhole("abc")).toBe(false);
+    expect(compile("a.c", false, true).matchesWhole("abc")).toBe(true);
+  });
+});
+
+describe("splitAliases", () => {
+  it("splits literal aliases on every comma", () => {
+    expect(splitAliases(" Topology, Topological spaces ,, ", false)).toEqual([
+      "Topology",
+      "Topological spaces"
+    ]);
+  });
+
+  it("keeps commas that belong to a regex pattern", () => {
+    expect(splitAliases("products?, colou?rs{1,2}, [a,b]c, (x|y,z), a\\,b", true)).toEqual([
+      "products?",
+      "colou?rs{1,2}",
+      "[a,b]c",
+      "(x|y,z)",
+      "a\\,b"
+    ]);
+  });
+
+  it("treats brackets inside a character class as literal characters", () => {
+    expect(splitAliases("[(]a, b", true)).toEqual(["[(]a", "b"]);
+  });
+});
+
+describe("testRegexAliases", () => {
+  it("reports whole, partial and missing matches for each pattern", () => {
+    expect(testRegexAliases(["products?", "product", "limit"], "products", false)).toEqual([
+      { alias: "products?", status: "match" },
+      { alias: "product", status: "partial", matched: ["product"] },
+      { alias: "limit", status: "none" }
+    ]);
+  });
+
+  it("explains why a pattern is invalid", () => {
+    const [outcome] = testRegexAliases(["product("], "product", false);
+    expect(outcome.status).toBe("invalid");
+    expect(outcome.status === "invalid" && outcome.error).toMatch(/\S/);
+    expect(outcome.status === "invalid" && outcome.error).not.toContain("/product(/");
+  });
+
+  it("respects case-sensitive linking", () => {
+    expect(testRegexAliases(["Product"], "product", true)[0].status).toBe("none");
+    expect(testRegexAliases(["Product"], "product", false)[0].status).toBe("match");
+  });
+});
+
+describe("legacy slash-wrapped aliases", () => {
   it("matches a whole term against an anchored pattern", () => {
     const pattern = compile("/products?/");
     expect(pattern.matchesWhole("product")).toBe(true);
